@@ -1,0 +1,45 @@
+name: Blender Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      shot:
+        description: "Shot name (shot01, shot05, shot11, or all)"
+        required: true
+        default: "shot01"
+
+jobs:
+  render-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install Blender system dependencies and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxi6 libxrender1 libxkbcommon0 libsm6 ffmpeg
+
+      - name: Install Blender
+        run: |
+          mkdir -p /tmp/blender
+          curl -L "${{ vars.BLENDER_URL }}" -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
+          echo "/tmp/blender" >> "$GITHUB_PATH"
+
+      - name: Render shot frames
+        run: |
+          mkdir -p frames
+          blender -b --python-exit-code 1 -P shipwreck_kit.py -- "${{ inputs.shot }}" --out frames
+
+      - name: Stitch frames into MP4
+        run: |
+          ffmpeg -y -framerate 24 -pattern_type glob -i "frames/${{ inputs.shot }}*.png" \
+            -c:v libx264 -pix_fmt yuv420p "${{ inputs.shot }}.mp4"
+
+      - name: Upload video
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ inputs.shot }}
+          path: "*.mp4"
+          if-no-files-found: error
